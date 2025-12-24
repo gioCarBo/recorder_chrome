@@ -37,20 +37,7 @@ async function safeSendMessage(message, logOnError = false) {
   }
 }
 
-/**
- * Safely send a message to a tab.
- * @param {number} tabId - The tab ID to send to
- * @param {object} message - The message to send
- * @returns {Promise<any>} - The response or null on error
- */
-async function safeSendTabMessage(tabId, message) {
-  try {
-    return await chrome.tabs.sendMessage(tabId, message);
-  } catch (error) {
-    console.warn('[Background] Tab message failed:', error.message);
-    return null;
-  }
-}
+
 
 // Listen for messages from popup, offscreen document, and content scripts
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -77,16 +64,6 @@ async function handleMessage(message, sender) {
       safeSendMessage(message);
       return { success: true };
 
-    case 'MIC_AUDIO_DATA':
-      // Forward mic audio data to offscreen document
-      safeSendMessage({
-        target: 'offscreen',
-        type: 'MIC_AUDIO_DATA',
-        audioData: message.audioData,
-        sampleRate: message.sampleRate
-      });
-      return { success: true };
-
     case 'ERROR':
       // Reset all recording state on error
       await resetState();
@@ -100,36 +77,6 @@ async function handleMessage(message, sender) {
 
 async function startRecording(tabId) {
   try {
-    // Inject content script to capture microphone
-    console.log('[Background] Injecting content script for mic capture...');
-    await chrome.scripting.executeScript({
-      target: { tabId: tabId },
-      files: ['content/content.js']
-    });
-
-    // Start mic capture in content script with retry logic
-    // The script may not be fully initialized immediately after injection
-    let micResponse = null;
-    let lastError = null;
-    
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        // Wait for script to initialize before sending message
-        await new Promise(resolve => setTimeout(resolve, 100));
-        micResponse = await chrome.tabs.sendMessage(tabId, { type: 'START_MIC_CAPTURE' });
-        break; // Success, exit retry loop
-      } catch (error) {
-        lastError = error;
-        console.log(`[Background] Mic capture attempt ${attempt + 1} failed, retrying...`);
-        if (attempt === 2) {
-          console.warn('[Background] All mic capture attempts failed:', error);
-          // Continue without mic - tab audio will still work
-          micResponse = { success: false, error: error.message };
-        }
-      }
-    }
-    console.log('[Background] Mic capture response:', micResponse);
-
     // Get the media stream ID for the tab
     const streamId = await chrome.tabCapture.getMediaStreamId({
       targetTabId: tabId
@@ -139,11 +86,11 @@ async function startRecording(tabId) {
     await setupOffscreenDocument();
 
     // Send the stream ID to the offscreen document to start recording
+    // Note: offscreen document will handle mic capture directly
     const response = await chrome.runtime.sendMessage({
       target: 'offscreen',
       type: 'START_RECORDING',
-      streamId: streamId,
-      hasMic: micResponse?.success || false
+      streamId: streamId
     });
 
     if (response.success) {
@@ -154,8 +101,6 @@ async function startRecording(tabId) {
       });
       return { success: true };
     } else {
-      // Stop mic capture if recording failed
-      safeSendTabMessage(tabId, { type: 'STOP_MIC_CAPTURE' });
       return { success: false, error: response.error };
     }
   } catch (error) {
@@ -166,14 +111,6 @@ async function startRecording(tabId) {
 
 async function stopRecording() {
   try {
-    // Get current state to access recordingTabId
-    const state = await getState();
-    
-    // Stop mic capture in content script
-    if (state.recordingTabId) {
-      safeSendTabMessage(state.recordingTabId, { type: 'STOP_MIC_CAPTURE' });
-    }
-
     const response = await chrome.runtime.sendMessage({
       target: 'offscreen',
       type: 'STOP_RECORDING'
@@ -201,11 +138,17 @@ async function handleRecordingComplete(blobUrl, filename) {
     safeSendMessage({ type: 'RECORDING_STOPPED' });
 
     // Close the offscreen document
-    await closeOffscreenDocument();
+    // We wait briefly to ensure the download has started processing the blob
+    // Although blobs persist, closing the creating context immediately can sometimes be race-prone
+    setTimeout(() => {
+        closeOffscreenDocument().catch(err => console.warn('Failed to close offscreen:', err));
+    }, 1000);
 
     return { success: true };
   } catch (error) {
     console.error('[Background] Failed to download recording:', error);
+    // Even if download fails, we should probably clean up
+    closeOffscreenDocument().catch(() => {});
     return { success: false, error: error.message };
   }
 }

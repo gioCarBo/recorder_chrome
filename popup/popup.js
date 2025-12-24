@@ -50,9 +50,11 @@ recordBtn.addEventListener("click", async () => {
 });
 
 async function startRecording() {
-  hideError();
-
   try {
+    // Request microphone permission first to ensure the extension has access
+    // This permission persists for the extension origin
+    await navigator.mediaDevices.getUserMedia({ audio: true });
+
     // Get the current active tab
     const [tab] = await chrome.tabs.query({
       active: true,
@@ -86,7 +88,6 @@ async function startRecording() {
     }
 
     // Send message to background to start recording
-    // Background will inject content script to capture mic
     const response = await chrome.runtime.sendMessage({
       type: "START_RECORDING",
       tabId: tab.id,
@@ -101,7 +102,12 @@ async function startRecording() {
       showError(response.error || "Failed to start recording");
     }
   } catch (error) {
-    showError(error.message || "Failed to start recording");
+    if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+      showError("Microphone permission denied. Opening permission page...");
+      chrome.tabs.create({ url: 'request_permission.html' });
+    } else {
+      showError(error.message || "Failed to start recording");
+    }
   }
 }
 

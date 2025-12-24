@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Request Microphone Permission</title>
+  <style>
+    /* Reusing variables from popup.css */
+    :root {
+      --bg-primary: #0f0f14;
+      --bg-secondary: #1a1a24;
+      --bg-tertiary: #252532;
+      --text-primary: #ffffff;
+      --text-secondary: #a0a0b0;
+      --accent: #ff4757;
+      --accent-glow: rgba(255, 71, 87, 0.3);
+      --success: #2ed573;
+      --border: rgba(255, 255, 255, 0.08);
+      --radius: 12px;
+      --transition: 0.2s ease;
+    }
+
+    body {
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+    }
+
+    .container {
+      background: var(--bg-secondary);
+      padding: 32px;
+      border-radius: var(--radius);
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+      text-align: center;
+      max-width: 420px;
+      border: 1px solid var(--border);
+    }
+
+    .icon-wrapper {
+      margin-bottom: 20px;
+      color: var(--accent);
+    }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin: 0 0 16px 0;
+    }
+
+    p {
+      line-height: 1.6;
+      margin-bottom: 24px;
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    button {
+      background: linear-gradient(135deg, var(--accent), #ff6b81);
+      color: white;
+      border: none;
+      padding: 14px 24px;
+      font-size: 15px;
+      font-weight: 600;
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition: var(--transition);
+      box-shadow: 0 4px 20px var(--accent-glow);
+      width: 100%;
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 30px var(--accent-glow);
+    }
+
+    button:active {
+      transform: translateY(0);
+    }
+
+    .success {
+      color: var(--success);
+      display: none;
+      animation: fadeIn 0.3s ease;
+    }
+    
+    .success h2 {
+      font-size: 18px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .error {
+      color: var(--accent);
+      background: rgba(255, 71, 87, 0.1);
+      border: 1px solid rgba(255, 71, 87, 0.3);
+      padding: 12px;
+      border-radius: var(--radius);
+      display: none;
+      margin-top: 16px;
+      font-size: 13px;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="icon-wrapper">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 2C10.3431 2 9 3.34315 9 5V12C9 13.6569 10.3431 15 12 15C13.6569 15 15 13.6569 15 12V5C15 3.34315 13.6569 2 12 2Z" fill="currentColor"/>
+        <path d="M6 10V12C6 15.3137 8.68629 18 12 18C15.3137 18 18 15.3137 18 12V10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <path d="M12 18V22M12 22H8M12 22H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <h1>Microphone Access Required</h1>
+    <p id="description">To record your voice along with the tab audio, the extension needs access to your microphone. Please grant permission to continue.</p>
+    
+    <button id="request-btn">Allow Microphone Access</button>
+    
+    <div id="success-msg" class="success">
+      <h2>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+        Permission Granted!
+      </h2>
+      <p>You can now close this tab and start recording.</p>
+    </div>
+    
+    <div id="error-msg" class="error"></div>
+  </div>
+  <script src="request_permission.js"></script>
+</body>
+</html>
