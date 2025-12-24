@@ -1,3 +1,5 @@
+import { NON_CAPTURABLE_URL_PATTERNS } from '../shared/constants.js';
+
 // State management
 let isRecording = false;
 
@@ -66,19 +68,8 @@ async function startRecording() {
       return;
     }
 
-    // URLs that cannot be captured - Chrome restricts audio capture on these
-    const nonCapturablePatterns = [
-      "chrome://",
-      "chrome-extension://",
-      "devtools://",
-      "edge://",
-      "about:",
-      "chrome.google.com/webstore",
-      "microsoftedge.microsoft.com/addons",
-    ];
-
     // Check if the tab URL matches any non-capturable pattern
-    const isNonCapturable = nonCapturablePatterns.some((pattern) =>
+    const isNonCapturable = NON_CAPTURABLE_URL_PATTERNS.some((pattern) =>
       tab.url.includes(pattern)
     );
 

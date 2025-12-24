@@ -1,3 +1,5 @@
+import { RETRY_CONFIG } from '../shared/constants.js';
+
 // State is persisted in chrome.storage.session to survive service worker restarts
 // Default state structure: { isRecording: false, startTime: null, recordingTabId: null }
 
@@ -37,7 +39,31 @@ async function safeSendMessage(message, logOnError = false) {
   }
 }
 
-
+/**
+ * Send message with retry logic.
+ * Useful for waking up or ensuring the offscreen document receives the command.
+ */
+async function sendMessageWithRetry(message, target = 'offscreen') {
+  let lastError;
+  for (let i = 0; i < RETRY_CONFIG.MAX_ATTEMPTS; i++) {
+    try {
+      const response = await chrome.runtime.sendMessage({ ...message, target });
+      if (response && !response.error) {
+        return response;
+      }
+      if (response && response.error) {
+        throw new Error(response.error);
+      }
+    } catch (error) {
+      lastError = error;
+      console.warn(`[Background] Attempt ${i + 1} failed:`, error.message);
+      if (i < RETRY_CONFIG.MAX_ATTEMPTS - 1) {
+        await new Promise(resolve => setTimeout(resolve, RETRY_CONFIG.RETRY_DELAY_MS));
+      }
+    }
+  }
+  throw lastError || new Error('Message failed after retries');
+}
 
 // Listen for messages from popup, offscreen document, and content scripts
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -87,13 +113,24 @@ async function startRecording(tabId) {
 
     // Send the stream ID to the offscreen document to start recording
     // Note: offscreen document will handle mic capture directly
-    const response = await chrome.runtime.sendMessage({
-      target: 'offscreen',
-      type: 'START_RECORDING',
-      streamId: streamId
-    });
+    let response;
+    try {
+      response = await sendMessageWithRetry({
+        type: 'START_RECORDING',
+        streamId: streamId
+      });
+    } catch (msgError) {
+      console.warn('[Background] Failed to message offscreen doc, recreating...', msgError);
+      // Force reset offscreen if messaging fails (zombie check)
+      await closeOffscreenDocument();
+      await setupOffscreenDocument();
+      response = await sendMessageWithRetry({
+        type: 'START_RECORDING',
+        streamId: streamId
+      });
+    }
 
-    if (response.success) {
+    if (response && response.success) {
       await setState({
         isRecording: true,
         startTime: Date.now(),
@@ -101,7 +138,7 @@ async function startRecording(tabId) {
       });
       return { success: true };
     } else {
-      return { success: false, error: response.error };
+      return { success: false, error: response?.error || 'Failed to start recording' };
     }
   } catch (error) {
     console.error('[Background] Failed to start recording:', error);
@@ -128,7 +165,7 @@ async function stopRecording() {
 async function handleRecordingComplete(blobUrl, filename) {
   try {
     // Download the recorded file
-    await chrome.downloads.download({
+    const downloadId = await chrome.downloads.download({
       url: blobUrl,
       filename: filename,
       saveAs: false // Auto-save to downloads
@@ -137,12 +174,16 @@ async function handleRecordingComplete(blobUrl, filename) {
     // Notify popup that recording stopped
     safeSendMessage({ type: 'RECORDING_STOPPED' });
 
-    // Close the offscreen document
-    // We wait briefly to ensure the download has started processing the blob
-    // Although blobs persist, closing the creating context immediately can sometimes be race-prone
-    setTimeout(() => {
+    // Monitor download progress to safely close offscreen document
+    chrome.downloads.onChanged.addListener(function listener(delta) {
+      if (delta.id === downloadId && delta.state && (delta.state.current === 'complete' || delta.state.current === 'interrupted')) {
+        chrome.downloads.onChanged.removeListener(listener);
         closeOffscreenDocument().catch(err => console.warn('Failed to close offscreen:', err));
-    }, 1000);
+        if (delta.state.current === 'interrupted') {
+          console.warn('Recording download was interrupted');
+        }
+      }
+    });
 
     return { success: true };
   } catch (error) {

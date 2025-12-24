@@ -1,4 +1,5 @@
 import { AUDIO_CONFIG, CLEANUP_CONFIG } from '../shared/constants.js';
+import { RecorderDB } from '../shared/db.js';
 
 // Recording components
 let mediaRecorder = null;
@@ -9,7 +10,7 @@ let micStream = null;
 let analyserTab = null;
 let analyserMic = null;
 let levelInterval = null;
-let chunks = [];
+let recorderDB = new RecorderDB();
 
 // Listen for messages from the background script
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -35,9 +36,29 @@ async function startRecording(streamId) {
   try {
     console.log('[Offscreen] Starting recording with streamId:', streamId);
     
+    // Initialize DB and clear previous data
+    await recorderDB.open();
+    await recorderDB.clear();
+    
     // Create a single AudioContext for everything
     audioContext = new AudioContext({ sampleRate: AUDIO_CONFIG.SAMPLE_RATE });
     const destination = audioContext.createMediaStreamDestination();
+
+    // Helper to setup source -> gain -> analyser -> dest
+    function setupAudioChain(stream, gainValue = 1.0) {
+      const source = audioContext.createMediaStreamSource(stream);
+      const gain = audioContext.createGain();
+      gain.gain.value = gainValue;
+      
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 256; // Could be moved to constant if needed
+      
+      source.connect(analyser);
+      source.connect(gain);
+      gain.connect(destination);
+      
+      return { source, gain, analyser };
+    }
 
     // 1. Setup Tab Audio
     tabStream = await navigator.mediaDevices.getUserMedia({
@@ -51,20 +72,12 @@ async function startRecording(streamId) {
     });
     console.log('[Offscreen] Tab audio stream obtained');
 
-    const tabSource = audioContext.createMediaStreamSource(tabStream);
-    const tabGain = audioContext.createGain();
-    tabGain.gain.value = 1.0;
-    
-    // Analyser for tab
-    analyserTab = audioContext.createAnalyser();
-    analyserTab.fftSize = 256;
-    tabSource.connect(analyserTab);
-    tabSource.connect(tabGain);
-    tabGain.connect(destination);
+    const tabChain = setupAudioChain(tabStream, 1.0);
+    analyserTab = tabChain.analyser;
 
     // Also connect to context destination for local playback (hearing the tab)
     // Note: tabCapture suppresses audio in the tab itself, so we must route it to speakers
-    tabSource.connect(audioContext.destination);
+    tabChain.source.connect(audioContext.destination);
 
 
     // 2. Setup Mic Audio (Direct Capture)
@@ -79,17 +92,8 @@ async function startRecording(streamId) {
       });
       console.log('[Offscreen] Mic audio stream obtained');
 
-      const micSource = audioContext.createMediaStreamSource(micStream);
-      const micGain = audioContext.createGain();
-      micGain.gain.value = 1.0; // Adjustable
-
-      // Analyser for mic
-      analyserMic = audioContext.createAnalyser();
-      analyserMic.fftSize = 256;
-      micSource.connect(analyserMic);
-
-      micSource.connect(micGain);
-      micGain.connect(destination);
+      const micChain = setupAudioChain(micStream, 1.0);
+      analyserMic = micChain.analyser;
       
     } catch (micError) {
       console.warn('[Offscreen] Could not capture microphone:', micError);
@@ -98,48 +102,61 @@ async function startRecording(streamId) {
 
     // 3. Start Recording
     const mixedStream = destination.stream;
-    chunks = [];
+    
     mediaRecorder = new MediaRecorder(mixedStream, {
       mimeType: 'audio/webm;codecs=opus',
       audioBitsPerSecond: AUDIO_CONFIG.AUDIO_BITS_PER_SECOND
     });
 
-    mediaRecorder.ondataavailable = (event) => {
+    mediaRecorder.ondataavailable = async (event) => {
       if (event.data.size > 0) {
-        chunks.push(event.data);
+        try {
+          await recorderDB.addChunk(event.data);
+        } catch (err) {
+          console.error('[Offscreen] Failed to save chunk:', err);
+        }
       }
     };
 
     mediaRecorder.onstop = async () => {
-      const blob = new Blob(chunks, { type: 'audio/webm' });
-      const blobUrl = URL.createObjectURL(blob);
-      
-      const now = new Date();
-      const timestamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      const filename = `recording_${timestamp}.webm`;
+      try {
+        const chunks = await recorderDB.getAllChunks();
+        const blob = new Blob(chunks, { type: 'audio/webm' });
+        const blobUrl = URL.createObjectURL(blob);
+        
+        const now = new Date();
+        const timestamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        const filename = `recording_${timestamp}.webm`;
 
-      chrome.runtime.sendMessage({
-        type: 'RECORDING_COMPLETE',
-        blobUrl: blobUrl,
-        filename: filename
-      });
+        chrome.runtime.sendMessage({
+          type: 'RECORDING_COMPLETE',
+          blobUrl: blobUrl,
+          filename: filename
+        });
 
-      // Cleanup blob after delay
-      setTimeout(() => {
-        URL.revokeObjectURL(blobUrl);
-      }, CLEANUP_CONFIG.BLOB_REVOKE_DELAY_MS);
-
-      cleanup();
+        // Cleanup blob after delay
+        setTimeout(() => {
+          URL.revokeObjectURL(blobUrl);
+        }, CLEANUP_CONFIG.BLOB_REVOKE_DELAY_MS);
+        
+      } catch (err) {
+        console.error('[Offscreen] Failed to process recording:', err);
+      } finally {
+        await cleanup();
+        // Clear DB after successful processing (or failure)
+        // Note: We might want to keep it if processing failed, but for now we clear to reset state
+        await recorderDB.clear();
+      }
     };
 
-    mediaRecorder.start(1000); // 1s chunks
+    mediaRecorder.start(AUDIO_CONFIG.RECORDING_CHUNK_INTERVAL); 
     startLevelMonitoring();
 
     return { success: true };
 
   } catch (error) {
     console.error('[Offscreen] Failed to start recording:', error);
-    cleanup();
+    await cleanup();
     return { success: false, error: error.message };
   }
 }
@@ -153,7 +170,7 @@ function stopRecording() {
   return { success: false, error: 'No active recording' };
 }
 
-function cleanup() {
+async function cleanup() {
   if (tabStream) {
     tabStream.getTracks().forEach(track => track.stop());
     tabStream = null;
@@ -163,11 +180,10 @@ function cleanup() {
     micStream = null;
   }
   if (audioContext) {
-    audioContext.close();
+    await audioContext.close();
     audioContext = null;
   }
   mediaRecorder = null;
-  chunks = [];
   analyserTab = null;
   analyserMic = null;
 }
@@ -193,7 +209,7 @@ function startLevelMonitoring() {
       tabLevel: tabLevel,
       micLevel: micLevel
     }).catch(() => {});
-  }, 100);
+  }, AUDIO_CONFIG.LEVEL_UPDATE_INTERVAL);
 }
 
 function stopLevelMonitoring() {
