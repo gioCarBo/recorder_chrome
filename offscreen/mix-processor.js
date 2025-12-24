@@ -1,26 +1,44 @@
-// AudioWorklet processor for mixing microphone audio
-// Uses a ring buffer for glitch-free audio processing
+/**
+ * AudioWorklet processor for mixing microphone audio into the recording.
+ * Uses a ring buffer for glitch-free audio processing.
+ * 
+ * Configuration Constants:
+ * - RING_BUFFER_SIZE (8192): Circular buffer capacity in samples.
+ *   At 48kHz, this provides ~170ms of buffering against network jitter
+ *   and processing delays. Larger = more resilient, smaller = lower memory.
+ * 
+ * - PRE_BUFFER_THRESHOLD (2048): Samples to accumulate before starting output.
+ *   At 48kHz, this equals ~42ms. Prevents audio glitches at startup by
+ *   ensuring enough data is buffered before playback begins.
+ * 
+ * - UNDERRUN_FADE_LENGTH (32): Samples to fade when buffer underruns.
+ *   At 48kHz, this equals ~0.67ms. Provides smooth fade-to-silence
+ *   instead of abrupt cutoff that causes audible clicks.
+ */
+
+// Configuration - these match values in shared/constants.js
+const RING_BUFFER_SIZE = 8192;      // samples (~170ms at 48kHz)
+const PRE_BUFFER_THRESHOLD = 2048;  // samples (~42ms at 48kHz)
+const UNDERRUN_FADE_LENGTH = 32;    // samples (~0.67ms at 48kHz)
 
 class MixProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     
-    // Ring buffer configuration
-    // 8192 samples = ~170ms at 48kHz, provides good buffer against jitter
-    this.bufferSize = 8192;
+    // Ring buffer for storing incoming audio samples
+    this.bufferSize = RING_BUFFER_SIZE;
     this.ringBuffer = new Float32Array(this.bufferSize);
     this.writeIndex = 0;
     this.readIndex = 0;
     this.samplesInBuffer = 0;
     
-    // Pre-buffering: accumulate at least this many samples before starting output
-    // 2048 samples = ~42ms at 48kHz
-    this.preBufferThreshold = 2048;
+    // Pre-buffering: accumulate samples before starting output
+    this.preBufferThreshold = PRE_BUFFER_THRESHOLD;
     this.isPreBuffering = true;
     
-    // Smoothing for underrun handling
+    // Smoothing for underrun handling to prevent audio clicks
     this.lastSample = 0;
-    this.underrunFadeLength = 32;
+    this.underrunFadeLength = UNDERRUN_FADE_LENGTH;
     
     // Receive mic audio data from main thread
     this.port.onmessage = (event) => {

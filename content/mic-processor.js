@@ -1,14 +1,24 @@
-// AudioWorklet processor for microphone audio capture
-// This runs in the audio worklet thread for better performance
-// Implements batching to reduce message passing overhead
+/**
+ * AudioWorklet processor for microphone audio capture.
+ * Runs in the audio worklet thread for better performance.
+ * Implements batching to reduce message passing overhead.
+ * 
+ * Configuration Constants:
+ * - BATCH_SIZE (2048): Number of samples to accumulate before sending.
+ *   At 48kHz sample rate, this equals ~42ms of audio.
+ *   Tradeoff: Larger = less CPU overhead, smaller = lower latency.
+ *   2048 is optimized for real-time recording where ~40ms latency is acceptable.
+ */
+
+// Configuration - these match values in shared/constants.js
+const BATCH_SIZE = 2048; // samples (~42ms at 48kHz)
 
 class MicProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     
-    // Batch buffer configuration
-    // 2048 samples = ~42ms at 48kHz, good balance between latency and efficiency
-    this.batchSize = 2048;
+    // Batch buffer for accumulating samples before sending
+    this.batchSize = BATCH_SIZE;
     this.batchBuffer = new Float32Array(this.batchSize);
     this.batchIndex = 0;
   }

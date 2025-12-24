@@ -64,12 +64,24 @@ async function startRecording() {
       return;
     }
 
-    // Check if the tab URL is capturable (not chrome:// pages, etc.)
-    if (
-      tab.url.startsWith("chrome://") ||
-      tab.url.startsWith("chrome-extension://")
-    ) {
-      showError("Cannot capture audio from Chrome internal pages");
+    // URLs that cannot be captured - Chrome restricts audio capture on these
+    const nonCapturablePatterns = [
+      "chrome://",
+      "chrome-extension://",
+      "devtools://",
+      "edge://",
+      "about:",
+      "chrome.google.com/webstore",
+      "microsoftedge.microsoft.com/addons",
+    ];
+
+    // Check if the tab URL matches any non-capturable pattern
+    const isNonCapturable = nonCapturablePatterns.some((pattern) =>
+      tab.url.includes(pattern)
+    );
+
+    if (isNonCapturable) {
+      showError("Cannot capture audio from this page");
       return;
     }
 

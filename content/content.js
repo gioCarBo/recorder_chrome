@@ -13,11 +13,13 @@ if (typeof window.__micRecorderLoaded === 'undefined') {
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === 'START_MIC_CAPTURE') {
       startMicCapture().then(sendResponse);
-      return true;
+      return true; // Will respond asynchronously
     } else if (message.type === 'STOP_MIC_CAPTURE') {
       stopMicCapture();
       sendResponse({ success: true });
+      return false; // Synchronous response already sent
     }
+    return false; // Not handling this message type
   });
 
   async function startMicCapture() {

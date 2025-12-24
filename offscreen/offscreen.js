@@ -1,6 +1,7 @@
 // Recording components
 let mediaRecorder = null;
 let audioContext = null;
+let audioOutputContext = null; // For tab audio playback
 let tabStream = null;
 let analyserTab = null;
 let levelInterval = null;
@@ -87,9 +88,9 @@ async function startRecording(streamId, hasMic) {
     tabGain.connect(destination);
 
     // Also play tab audio back to user (tab capture suppresses local playback)
-    const audioOutput = new AudioContext({ sampleRate: 48000 });
-    const outputSource = audioOutput.createMediaStreamSource(tabStream);
-    outputSource.connect(audioOutput.destination);
+    audioOutputContext = new AudioContext({ sampleRate: 48000 });
+    const outputSource = audioOutputContext.createMediaStreamSource(tabStream);
+    outputSource.connect(audioOutputContext.destination);
 
     // Setup mic audio processing if mic is available
     if (hasMic) {
@@ -147,6 +148,13 @@ async function startRecording(streamId, hasMic) {
         filename: filename
       });
 
+      // Revoke blob URL after delay to allow download to complete
+      // 60 seconds should be sufficient for the download to start
+      setTimeout(() => {
+        URL.revokeObjectURL(blobUrl);
+        console.log('[Offscreen] Blob URL revoked');
+      }, 60000);
+
       // Cleanup
       cleanup();
     };
@@ -198,10 +206,14 @@ function cleanup() {
     micGainNode = null;
   }
   
-  // Close audio context
+  // Close audio contexts
   if (audioContext) {
     audioContext.close();
     audioContext = null;
+  }
+  if (audioOutputContext) {
+    audioOutputContext.close();
+    audioOutputContext = null;
   }
   
   mediaRecorder = null;
