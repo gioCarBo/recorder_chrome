@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   MessageType,
+  RecordingFormat,
   RecordingStatus,
   canTransition,
   createIdleState,
@@ -16,6 +17,7 @@ test('idle state has no active or recoverable recording', () => {
   assert.deepEqual(createIdleState(), {
     status: RecordingStatus.IDLE,
     isRecording: false,
+    format: RecordingFormat.WEBM,
     includeMicrophone: true,
     startTime: null,
     stoppedAt: null,
@@ -34,6 +36,12 @@ test('idle state has no active or recoverable recording', () => {
 test('microphone defaults on but preserves an explicit opt-out', () => {
   assert.equal(normalizeState({}).includeMicrophone, true);
   assert.equal(normalizeState({ includeMicrophone: false }).includeMicrophone, false);
+});
+
+test('output format defaults to WebM and accepts MP3', () => {
+  assert.equal(normalizeState({}).format, RecordingFormat.WEBM);
+  assert.equal(normalizeState({ format: RecordingFormat.MP3 }).format, RecordingFormat.MP3);
+  assert.equal(normalizeState({ format: 'wav' }).format, RecordingFormat.WEBM);
 });
 
 test('legacy recording state is normalized', () => {

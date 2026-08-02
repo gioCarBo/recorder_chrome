@@ -12,5 +12,8 @@
   "devDependencies": {
     "eslint": "10.8.0",
     "fake-indexeddb": "6.2.5"
+  },
+  "dependencies": {
+    "lamejs": "^1.2.1"
   }
 }

@@ -2,6 +2,7 @@ import {
   MessageTarget,
   MessageType,
   POPUP_PORT_NAME,
+  normalizeRecordingFormat,
   RecordingStatus as STATUS,
   createIdleState,
   normalizeState as normalizeRecordingState
@@ -291,7 +292,7 @@ async function reconcileAmbiguousStart(recordingId, originalError) {
   return finishConfirmedStartFailure(recordingId, message);
 }
 
-async function startRecording(tabId, includeMicrophone = true) {
+async function startRecording(tabId, includeMicrophone = true, format) {
   const state = await getState();
   if (state.status !== STATUS.IDLE) {
     return { success: false, error: `Cannot start while recorder is ${state.status}` };
@@ -302,12 +303,14 @@ async function startRecording(tabId, includeMicrophone = true) {
 
   const recordingId = globalThis.crypto.randomUUID();
   const shouldIncludeMicrophone = includeMicrophone !== false;
+  const recordingFormat = normalizeRecordingFormat(format);
   await replaceState({
     ...DEFAULT_STATE,
     status: STATUS.STARTING,
     recordingTabId: tabId,
     recordingId,
-    includeMicrophone: shouldIncludeMicrophone
+    includeMicrophone: shouldIncludeMicrophone,
+    format: recordingFormat
   });
 
   let streamId;
@@ -329,7 +332,8 @@ async function startRecording(tabId, includeMicrophone = true) {
       type: MessageType.START_RECORDING,
       streamId,
       recordingId,
-      includeMicrophone: shouldIncludeMicrophone
+      includeMicrophone: shouldIncludeMicrophone,
+      format: recordingFormat
     });
   } catch (error) {
     return reconcileAmbiguousStart(recordingId, error);
@@ -706,6 +710,7 @@ async function recoverOrphanedRecording(state) {
         status: STATUS.ERROR,
         recordingId: recording.id,
         includeMicrophone: recording.includeMicrophone !== false,
+        format: normalizeRecordingFormat(recording.format),
         filename: recording.filename || null,
         error: 'An unfinished recording was found and can be downloaded or discarded',
         recoverable: true,
@@ -855,7 +860,11 @@ async function handleMessage(message, sender) {
     case MessageType.GET_STATE:
       return serializeCommand(reconcileRecorderState);
     case MessageType.START_RECORDING:
-      return serializeCommand(() => startRecording(message.tabId, message.includeMicrophone));
+      return serializeCommand(() => startRecording(
+        message.tabId,
+        message.includeMicrophone,
+        message.format
+      ));
     case MessageType.STOP_RECORDING:
       return serializeCommand(stopRecording);
     case MessageType.RETRY_DOWNLOAD:

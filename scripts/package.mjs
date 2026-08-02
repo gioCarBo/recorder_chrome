@@ -17,6 +17,7 @@ const runtimeFiles = [
   'offscreen',
   'popup',
   'shared',
+  'vendor',
   'request_permission.html',
   'request_permission.js',
   'icons/icon16.png',

@@ -8,6 +8,17 @@ export const RecordingStatus = Object.freeze({
   ERROR: 'ERROR'
 });
 
+export const RecordingFormat = Object.freeze({
+  WEBM: 'webm',
+  MP3: 'mp3'
+});
+
+export function normalizeRecordingFormat(value) {
+  return Object.values(RecordingFormat).includes(value)
+    ? value
+    : RecordingFormat.WEBM;
+}
+
 export const MessageType = Object.freeze({
   DISCARD_RECORDING: 'DISCARD_RECORDING',
   ERROR: 'ERROR',
@@ -72,6 +83,7 @@ export function createIdleState() {
   return {
     status: RecordingStatus.IDLE,
     isRecording: false,
+    format: RecordingFormat.WEBM,
     includeMicrophone: true,
     startTime: null,
     stoppedAt: null,
@@ -96,11 +108,13 @@ export function normalizeState(value) {
     : value.isRecording
       ? RecordingStatus.RECORDING
       : RecordingStatus.IDLE;
+  const format = normalizeRecordingFormat(value.format);
 
   return {
     ...idle,
     ...value,
     status,
+    format,
     isRecording: status === RecordingStatus.RECORDING,
     includeMicrophone: value.includeMicrophone !== false,
     canRetryDownload: Boolean(value.canRetryDownload ?? value.recoverable)

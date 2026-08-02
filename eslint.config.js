@@ -16,12 +16,18 @@ const browserGlobals = {
   process: "readonly",
   setInterval: "readonly",
   setTimeout: "readonly",
-  window: "readonly"
+  window: "readonly",
+  Worker: "readonly",
+  Float32Array: "readonly",
+  Int16Array: "readonly",
+  importScripts: "readonly",
+  self: "readonly",
+  lamejs: "readonly"
 };
 
 export default [
   {
-    ignores: ["node_modules/**", "coverage/**"]
+    ignores: ["node_modules/**", "vendor/**", "coverage/**"]
   },
   {
     files: ["**/*.js"],

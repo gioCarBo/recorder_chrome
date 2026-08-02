@@ -1,7 +1,7 @@
 # Tab & Mic Audio Recorder
 
 A Manifest V3 Chrome extension that records the active tab, optionally mixed
-with microphone audio, into a local WebM/Opus file. Audio never leaves the
+with microphone audio, into a local WebM/Opus or MP3 file. Audio never leaves the
 browser: chunks are staged in extension-owned IndexedDB and the completed
 recording is saved through Chrome's Downloads API.
 
@@ -17,7 +17,7 @@ recording is saved through Chrome's Downloads API.
 2. Enable **Developer mode**.
 3. Select **Load unpacked** and choose this repository.
 4. Open a capturable tab, select the extension, choose whether to include the
-   microphone, and start recording.
+   microphone and output format, then start recording.
 
 Chrome suppresses captured tab audio by default. The offscreen document routes
 the captured stream back to the default output so the tab remains audible.
@@ -37,6 +37,10 @@ If saving is interrupted, reopen the popup and use **Retry download**. Do not
 reload or disable the extension while it is recording or recovering a file.
 If no audio chunk was produced, the extension offers only **Discard**, avoiding
 empty downloads and futile retries.
+
+MP3 is encoded locally after capture with the bundled `lamejs` encoder. MP3
+conversion takes longer than WebM/Opus and needs enough memory for the decoded
+recording.
 
 ## Development
 
@@ -73,3 +77,7 @@ into web pages. See [PRIVACY.md](PRIVACY.md).
   than one hour.
 - Load the unpacked extension in the minimum supported Chrome version.
 - Run `npm run package`; do not zip the repository root manually.
+
+The release package includes `vendor/lamejs.LICENSE` for the bundled LGPL-3.0
+[`lamejs`](https://github.com/zhuker/lamejs) encoder. LAME acknowledgement:
+https://lame.sourceforge.net.

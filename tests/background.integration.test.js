@@ -88,7 +88,8 @@ test('background serializes start, finalization, download, and cleanup', async (
             type: MessageType.RECORDING_COMPLETE,
             recordingId: message.recordingId,
             blobUrl: `${extensionRoot.replace('chrome-extension:', 'blob:chrome-extension:')}recording`,
-            filename: 'recording.webm'
+            filename: 'recording.mp3',
+            format: 'mp3'
           }, offscreenSender);
           activeRecordingId = null;
           if (completion.success && loseStopResponse) {
@@ -158,12 +159,15 @@ test('background serializes start, finalization, download, and cleanup', async (
   const started = await dispatch({
     type: MessageType.START_RECORDING,
     tabId: 10,
-    includeMicrophone: false
+    includeMicrophone: false,
+    format: 'mp3'
   }, popupSender);
   assert.equal(started.success, true);
   assert.equal(started.state.status, RecordingStatus.RECORDING);
   assert.equal(started.state.includeMicrophone, false);
+  assert.equal(started.state.format, 'mp3');
   assert.equal(startRequests[0].includeMicrophone, false);
+  assert.equal(startRequests[0].format, 'mp3');
 
   const duplicate = await dispatch({
     type: MessageType.START_RECORDING,
@@ -176,6 +180,7 @@ test('background serializes start, finalization, download, and cleanup', async (
   assert.equal(stopped.success, true);
   assert.equal(stopped.state.status, RecordingStatus.DOWNLOADING);
   assert.equal(downloads.size, 1);
+  assert.equal(downloads.get(1).filename, 'recording.mp3');
 
   const [firstDownloadId] = downloads.keys();
   const downloadingState = storage.get('recordingState');

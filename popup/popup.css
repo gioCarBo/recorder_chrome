@@ -171,6 +171,21 @@ body {
   font-size: 11px;
 }
 
+.format-select {
+  flex: 0 0 auto;
+  padding: 7px 8px;
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.format-select:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
 .switch {
   position: relative;
   flex: 0 0 auto;

@@ -3,6 +3,7 @@ import {
   MessageType,
   normalizeState,
   POPUP_PORT_NAME,
+  RecordingFormat,
   recordingElapsedMs,
   RecordingStatus as STATUS,
 } from "../shared/protocol.js";
@@ -20,13 +21,16 @@ const tabLevel = document.getElementById("tab-level");
 const micLevel = document.getElementById("mic-level");
 const micMeterItem = document.getElementById("mic-meter-item");
 const includeMicrophoneToggle = document.getElementById("include-microphone");
+const outputFormatSelect = document.getElementById("output-format");
 const retryBtn = document.getElementById("retry-btn");
 const discardBtn = document.getElementById("discard-btn");
 const recoveryActions = document.getElementById("recovery-actions");
 const MICROPHONE_PREFERENCE_KEY = "includeMicrophone";
+const OUTPUT_FORMAT_PREFERENCE_KEY = "outputFormat";
 
 let currentState = { status: STATUS.IDLE, startTime: null };
 let includeMicrophonePreference = true;
+let outputFormatPreference = RecordingFormat.WEBM;
 let backgroundPort = null;
 let timerInterval = null;
 let lastElapsedMs = 0;
@@ -37,6 +41,7 @@ recordBtn.addEventListener("click", handleRecordAction);
 retryBtn?.addEventListener("click", () => runRecoveryAction(MessageType.RETRY_DOWNLOAD));
 discardBtn?.addEventListener("click", () => runRecoveryAction(MessageType.DISCARD_RECORDING));
 includeMicrophoneToggle.addEventListener("change", handleMicrophonePreferenceChange);
+outputFormatSelect.addEventListener("change", handleOutputFormatChange);
 
 async function initialize() {
   configureAccessibility();
@@ -45,6 +50,7 @@ async function initialize() {
 
   try {
     await loadMicrophonePreference();
+    await loadOutputFormatPreference();
     await refreshState();
   } catch (error) {
     showError(error.message || "Unable to read the recorder state");
@@ -123,6 +129,7 @@ async function handleRecordAction() {
 
 async function startRecording() {
   const includeMicrophone = includeMicrophoneToggle.checked;
+  const format = outputFormatSelect.value;
   inFlight = true;
   hideError();
   renderState();
@@ -148,6 +155,7 @@ async function startRecording() {
       type: MessageType.START_RECORDING,
       tabId,
       includeMicrophone,
+      format,
     });
 
     assertSuccessfulResponse(response, "Failed to start recording");
@@ -173,6 +181,14 @@ async function loadMicrophonePreference() {
   renderState();
 }
 
+async function loadOutputFormatPreference() {
+  const stored = await chrome.storage.local.get(OUTPUT_FORMAT_PREFERENCE_KEY);
+  outputFormatPreference = stored[OUTPUT_FORMAT_PREFERENCE_KEY] === RecordingFormat.MP3
+    ? RecordingFormat.MP3
+    : RecordingFormat.WEBM;
+  renderState();
+}
+
 function handleMicrophonePreferenceChange() {
   includeMicrophonePreference = includeMicrophoneToggle.checked;
   renderState();
@@ -180,6 +196,18 @@ function handleMicrophonePreferenceChange() {
     [MICROPHONE_PREFERENCE_KEY]: includeMicrophonePreference,
   }).catch((error) => {
     showError(error.message || "Unable to save the microphone preference");
+  });
+}
+
+function handleOutputFormatChange() {
+  outputFormatPreference = outputFormatSelect.value === RecordingFormat.MP3
+    ? RecordingFormat.MP3
+    : RecordingFormat.WEBM;
+  renderState();
+  chrome.storage.local.set({
+    [OUTPUT_FORMAT_PREFERENCE_KEY]: outputFormatPreference,
+  }).catch((error) => {
+    showError(error.message || "Unable to save the output format preference");
   });
 }
 
@@ -323,6 +351,9 @@ function renderState() {
   const microphoneEnabled = status === STATUS.IDLE
     ? includeMicrophonePreference
     : currentState.includeMicrophone !== false;
+  const outputFormat = status === STATUS.IDLE
+    ? outputFormatPreference
+    : currentState.format;
 
   statusText.textContent = statusLabel;
   btnText.textContent = buttonLabel;
@@ -335,6 +366,8 @@ function renderState() {
   stopIcon.style.display = isRecording ? "flex" : "none";
   includeMicrophoneToggle.checked = microphoneEnabled;
   includeMicrophoneToggle.disabled = status !== STATUS.IDLE || inFlight;
+  outputFormatSelect.value = outputFormat;
+  outputFormatSelect.disabled = status !== STATUS.IDLE || inFlight;
   micMeterItem.hidden = !microphoneEnabled;
 
   statusIndicator.classList.remove(

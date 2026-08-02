@@ -1,8 +1,11 @@
 import { AUDIO_CONFIG } from '../shared/constants.js';
 import { RecorderDB } from '../shared/db.js';
+import { encodeMp3 } from './mp3.js';
 import {
   MessageTarget,
   MessageType,
+  normalizeRecordingFormat,
+  RecordingFormat,
   RecordingStatus
 } from '../shared/protocol.js';
 
@@ -39,7 +42,8 @@ async function handleMessage(message) {
       return startRecording(
         message.streamId,
         message.recordingId,
-        message.includeMicrophone !== false
+        message.includeMicrophone !== false,
+        message.format
       );
     case MessageType.STOP_RECORDING:
       return stopRecording(message.recordingId);
@@ -94,13 +98,14 @@ async function getRecordingStatus(recordingId) {
     state: currentSession?.state || metadata.status || RecordingStatus.ERROR,
     startedAt: metadata?.createdAt || currentSession?.createdAt || null,
     filename: metadata?.filename || currentSession?.filename || null,
+    format: currentSession?.format || metadata?.format || RecordingFormat.WEBM,
     includeMicrophone: currentSession?.includeMicrophone ?? (metadata?.includeMicrophone !== false),
     error: currentSession?.terminalError?.message || metadata?.error || null,
     recoverable: metadata?.recoverable !== false
   };
 }
 
-async function startRecording(streamId, recordingId, includeMicrophone) {
+async function startRecording(streamId, recordingId, includeMicrophone, format) {
   if (!isNonEmptyString(recordingId) || !isNonEmptyString(streamId)) {
     return failure(
       new Error('START_RECORDING requires streamId and recordingId'),
@@ -131,7 +136,7 @@ async function startRecording(streamId, recordingId, includeMicrophone) {
     };
   }
 
-  const session = createSession(recordingId, includeMicrophone);
+  const session = createSession(recordingId, includeMicrophone, normalizeRecordingFormat(format));
   sessions.set(recordingId, session);
   activeSession = session;
 
@@ -189,6 +194,8 @@ async function initializeSession(session, streamId) {
     chunkCount: 0,
     recoverable: true,
     includeMicrophone: session.includeMicrophone,
+    format: session.format,
+    sourceMimeType: null,
     error: null
   });
   session.metadataCreated = true;
@@ -257,7 +264,10 @@ async function initializeSession(session, streamId) {
 
   session.mediaRecorder = new MediaRecorder(session.destination.stream, recorderOptions);
   session.mimeType = session.mediaRecorder.mimeType || selectedMimeType || 'audio/webm';
-  session.filename = buildFilename(session.createdAt, session.mimeType);
+  session.filename = buildFilename(
+    session.createdAt,
+    session.format === RecordingFormat.MP3 ? 'audio/mpeg' : session.mimeType
+  );
 
   session.mediaRecorder.ondataavailable = (event) => queueChunk(session, event.data);
   session.mediaRecorder.onerror = (event) => {
@@ -269,6 +279,8 @@ async function initializeSession(session, streamId) {
   await recorderDB.updateRecording(session.id, {
     status: RecordingStatus.RECORDING,
     mimeType: session.mimeType,
+    sourceMimeType: session.mimeType,
+    format: session.format,
     filename: session.filename
   });
 
@@ -282,6 +294,7 @@ async function initializeSession(session, streamId) {
     success: true,
     recordingId: session.id,
     mimeType: session.mimeType,
+    format: session.format,
     includeMicrophone: session.includeMicrophone,
     state: session.state
   };
@@ -400,8 +413,17 @@ function finalizeSession(session) {
       if (chunks.length === 0) {
         throw codedError('No audio data was captured; discard this empty recording', 'NO_AUDIO_DATA');
       }
-      const blob = new Blob(chunks, { type: session.mimeType || 'audio/webm' });
-      const artifact = createArtifact(session.id, blob, session.filename, session.mimeType);
+      const sourceBlob = new Blob(chunks, { type: session.mimeType || 'audio/webm' });
+      const output = session.format === RecordingFormat.MP3
+        ? await encodeMp3(sourceBlob, session.audioContext)
+        : sourceBlob;
+      const outputMimeType = session.format === RecordingFormat.MP3
+        ? 'audio/mpeg'
+        : session.mimeType;
+      const outputFilename = session.format === RecordingFormat.MP3
+        ? buildFilename(session.createdAt, outputMimeType)
+        : session.filename;
+      const artifact = createArtifact(session.id, output, outputFilename, outputMimeType);
 
       await cleanupAudio(session);
 
@@ -418,9 +440,11 @@ function finalizeSession(session) {
       await recorderDB.updateRecording(session.id, {
         status: RecordingStatus.FINALIZING,
         mimeType: artifact.mimeType,
+        sourceMimeType: session.mimeType,
+        format: session.format,
         filename: artifact.filename,
         chunkCount: session.nextSequence,
-        size: blob.size,
+        size: output.size,
         error: null,
         recoverable: true
       });
@@ -432,7 +456,8 @@ function finalizeSession(session) {
         blobUrl: artifact.blobUrl,
         filename: artifact.filename,
         mimeType: artifact.mimeType,
-        size: blob.size
+        format: session.format,
+        size: output.size
       });
 
       if (!response?.success) {
@@ -449,7 +474,8 @@ function finalizeSession(session) {
         state: session.state,
         filename: artifact.filename,
         mimeType: artifact.mimeType,
-        size: blob.size
+        format: session.format,
+        size: output.size
       };
       await safeUpdateRecording(session.id, { status: RecordingStatus.DOWNLOADING });
       return session.stopResult;
@@ -464,6 +490,8 @@ function finalizeSession(session) {
         recoverable: true,
         chunkCount: session.nextSequence,
         mimeType: session.mimeType,
+        sourceMimeType: session.mimeType,
+        format: session.format,
         filename: session.filename
       });
       session.stopResult = failure(normalized, normalized.code || 'FINALIZATION_FAILED', {
@@ -512,10 +540,15 @@ async function prepareDownload(recordingId, refresh = false) {
         { recordingId, recoverable: true, retryable: false }
       );
     }
-    const mimeType = metadata.mimeType || 'audio/webm';
-    const blob = new Blob(chunks, { type: mimeType });
+    const format = normalizeRecordingFormat(metadata.format);
+    const sourceMimeType = metadata.sourceMimeType || metadata.mimeType || 'audio/webm';
+    const sourceBlob = new Blob(chunks, { type: sourceMimeType });
+    const output = format === RecordingFormat.MP3
+      ? await encodeMp3(sourceBlob)
+      : sourceBlob;
+    const mimeType = format === RecordingFormat.MP3 ? 'audio/mpeg' : sourceMimeType;
     const filename = metadata.filename || buildFilename(metadata.createdAt, mimeType);
-    artifact = createArtifact(recordingId, blob, filename, mimeType);
+    artifact = createArtifact(recordingId, output, filename, mimeType);
   }
 
   return {
@@ -736,7 +769,7 @@ async function safeUpdateRecording(recordingId, updates) {
   }
 }
 
-function createSession(recordingId, includeMicrophone) {
+function createSession(recordingId, includeMicrophone, format = RecordingFormat.WEBM) {
   let resolveStop;
   const stopPromise = new Promise((resolve) => {
     resolveStop = resolve;
@@ -744,6 +777,7 @@ function createSession(recordingId, includeMicrophone) {
   return {
     id: recordingId,
     includeMicrophone,
+    format,
     createdAt: Date.now(),
     state: RecordingStatus.STARTING,
     startPromise: null,
@@ -808,7 +842,9 @@ function selectMimeType() {
 function buildFilename(timestamp, mimeType) {
   const date = new Date(timestamp || Date.now());
   const safeTimestamp = date.toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const extension = mimeType?.includes('ogg')
+  const extension = mimeType?.includes('mpeg')
+    ? 'mp3'
+    : mimeType?.includes('ogg')
     ? 'ogg'
     : mimeType?.includes('mp4')
       ? 'm4a'
