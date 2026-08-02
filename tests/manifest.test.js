@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8'));
+const popupHtml = readFileSync(resolve(root, 'popup/popup.html'), 'utf8');
 
 test('manifest declares the actual Chrome compatibility floor', () => {
   assert.equal(manifest.manifest_version, 3);
@@ -42,3 +43,13 @@ test('all declared runtime entry points exist', () => {
   }
 });
 
+test('popup exposes the microphone choice and associates it with the microphone meter', () => {
+  assert.match(popupHtml, /id="include-microphone"[^>]*type="checkbox"/);
+
+  const microphoneMeter = popupHtml.match(
+    /<div id="mic-meter-item" class="meter">[\s\S]*?id="mic-level"/
+  )?.[0];
+  assert.ok(microphoneMeter);
+  assert.match(microphoneMeter, /Microphone/);
+  assert.doesNotMatch(microphoneMeter, /Tab Audio/);
+});

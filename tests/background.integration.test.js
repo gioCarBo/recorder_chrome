@@ -15,6 +15,7 @@ test('background serializes start, finalization, download, and cleanup', async (
   let activeRecordingId = null;
   let loseStartResponse = true;
   let loseStopResponse = true;
+  const startRequests = [];
 
   const extensionId = 'test-extension';
   const extensionRoot = `chrome-extension://${extensionId}/`;
@@ -62,6 +63,7 @@ test('background serializes start, finalization, download, and cleanup', async (
           throw new Error(`Unexpected runtime target: ${message.target}`);
         }
         if (message.type === MessageType.START_RECORDING) {
+          startRequests.push(message);
           activeRecordingId = message.recordingId;
           if (loseStartResponse) {
             loseStartResponse = false;
@@ -155,10 +157,13 @@ test('background serializes start, finalization, download, and cleanup', async (
 
   const started = await dispatch({
     type: MessageType.START_RECORDING,
-    tabId: 10
+    tabId: 10,
+    includeMicrophone: false
   }, popupSender);
   assert.equal(started.success, true);
   assert.equal(started.state.status, RecordingStatus.RECORDING);
+  assert.equal(started.state.includeMicrophone, false);
+  assert.equal(startRequests[0].includeMicrophone, false);
 
   const duplicate = await dispatch({
     type: MessageType.START_RECORDING,

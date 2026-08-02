@@ -72,6 +72,7 @@ export function createIdleState() {
   return {
     status: RecordingStatus.IDLE,
     isRecording: false,
+    includeMicrophone: true,
     startTime: null,
     stoppedAt: null,
     durationMs: null,
@@ -101,6 +102,7 @@ export function normalizeState(value) {
     ...value,
     status,
     isRecording: status === RecordingStatus.RECORDING,
+    includeMicrophone: value.includeMicrophone !== false,
     canRetryDownload: Boolean(value.canRetryDownload ?? value.recoverable)
   };
 }

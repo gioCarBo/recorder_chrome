@@ -16,6 +16,7 @@ test('idle state has no active or recoverable recording', () => {
   assert.deepEqual(createIdleState(), {
     status: RecordingStatus.IDLE,
     isRecording: false,
+    includeMicrophone: true,
     startTime: null,
     stoppedAt: null,
     durationMs: null,
@@ -28,6 +29,11 @@ test('idle state has no active or recoverable recording', () => {
     filename: null,
     blobUrl: null
   });
+});
+
+test('microphone defaults on but preserves an explicit opt-out', () => {
+  assert.equal(normalizeState({}).includeMicrophone, true);
+  assert.equal(normalizeState({ includeMicrophone: false }).includeMicrophone, false);
 });
 
 test('legacy recording state is normalized', () => {

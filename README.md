@@ -1,22 +1,23 @@
 # Tab & Mic Audio Recorder
 
-A Manifest V3 Chrome extension that records the active tab and microphone into
-a local WebM/Opus file. Audio never leaves the browser: chunks are staged in
-extension-owned IndexedDB and the completed recording is saved through Chrome's
-Downloads API.
+A Manifest V3 Chrome extension that records the active tab, optionally mixed
+with microphone audio, into a local WebM/Opus file. Audio never leaves the
+browser: chunks are staged in extension-owned IndexedDB and the completed
+recording is saved through Chrome's Downloads API.
 
 ## Requirements
 
 - Google Chrome 116 or newer
 - An active `http:`, `https:`, or user-enabled `file:` tab
-- Microphone permission for the extension
+- Microphone permission for the extension when **Include microphone** is enabled
 
 ## Install for development
 
 1. Open `chrome://extensions`.
 2. Enable **Developer mode**.
 3. Select **Load unpacked** and choose this repository.
-4. Open a capturable tab, select the extension, and start recording.
+4. Open a capturable tab, select the extension, choose whether to include the
+   microphone, and start recording.
 
 Chrome suppresses captured tab audio by default. The offscreen document routes
 the captured stream back to the default output so the tab remains audible.
@@ -67,7 +68,8 @@ into web pages. See [PRIVACY.md](PRIVACY.md).
 ## Manual release checklist
 
 - Run `npm ci && npm run check`.
-- Test start/stop, denied microphone, closed captured tab, interrupted download,
-  retry, discard, and a recording longer than one hour.
+- Test start/stop both with and without microphone, denied microphone, closed
+  captured tab, interrupted download, retry, discard, and a recording longer
+  than one hour.
 - Load the unpacked extension in the minimum supported Chrome version.
 - Run `npm run package`; do not zip the repository root manually.

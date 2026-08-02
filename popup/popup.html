@@ -45,6 +45,17 @@
           <div id="timer" class="timer">00:00</div>
         </div>
 
+        <div class="source-option">
+          <div>
+            <label for="include-microphone">Include microphone</label>
+            <p>Mix your voice with tab audio</p>
+          </div>
+          <label class="switch" aria-label="Include microphone">
+            <input id="include-microphone" type="checkbox" checked />
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
+        </div>
+
         <!-- Audio Level Meters -->
         <div class="meters-section">
           <div class="meter">
@@ -95,7 +106,7 @@
               <div id="tab-level" class="meter-fill"></div>
             </div>
           </div>
-          <div class="meter">
+          <div id="mic-meter-item" class="meter">
             <label>
               <svg
                 width="16"

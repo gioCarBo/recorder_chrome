@@ -36,7 +36,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 async function handleMessage(message) {
   switch (message.type) {
     case MessageType.START_RECORDING:
-      return startRecording(message.streamId, message.recordingId);
+      return startRecording(
+        message.streamId,
+        message.recordingId,
+        message.includeMicrophone !== false
+      );
     case MessageType.STOP_RECORDING:
       return stopRecording(message.recordingId);
     case MessageType.GET_RECORDING_STATUS:
@@ -90,12 +94,13 @@ async function getRecordingStatus(recordingId) {
     state: currentSession?.state || metadata.status || RecordingStatus.ERROR,
     startedAt: metadata?.createdAt || currentSession?.createdAt || null,
     filename: metadata?.filename || currentSession?.filename || null,
+    includeMicrophone: currentSession?.includeMicrophone ?? (metadata?.includeMicrophone !== false),
     error: currentSession?.terminalError?.message || metadata?.error || null,
     recoverable: metadata?.recoverable !== false
   };
 }
 
-async function startRecording(streamId, recordingId) {
+async function startRecording(streamId, recordingId, includeMicrophone) {
   if (!isNonEmptyString(recordingId) || !isNonEmptyString(streamId)) {
     return failure(
       new Error('START_RECORDING requires streamId and recordingId'),
@@ -126,7 +131,7 @@ async function startRecording(streamId, recordingId) {
     };
   }
 
-  const session = createSession(recordingId);
+  const session = createSession(recordingId, includeMicrophone);
   sessions.set(recordingId, session);
   activeSession = session;
 
@@ -183,6 +188,7 @@ async function initializeSession(session, streamId) {
     filename: null,
     chunkCount: 0,
     recoverable: true,
+    includeMicrophone: session.includeMicrophone,
     error: null
   });
   session.metadataCreated = true;
@@ -218,22 +224,24 @@ async function initializeSession(session, streamId) {
   // gain/compressor path so monitoring remains natural.
   session.tabChain.source.connect(session.audioContext.destination);
 
-  try {
-    session.micStream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-        sampleRate: AUDIO_CONFIG.SAMPLE_RATE
-      },
-      video: false
-    });
-  } catch (error) {
-    throw codedError(`Microphone capture failed: ${normalizeError(error).message}`, 'MIC_REQUIRED');
+  if (session.includeMicrophone) {
+    try {
+      session.micStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          sampleRate: AUDIO_CONFIG.SAMPLE_RATE
+        },
+        video: false
+      });
+    } catch (error) {
+      throw codedError(`Microphone capture failed: ${normalizeError(error).message}`, 'MIC_REQUIRED');
+    }
+    assertAudioTrack(session.micStream, 'microphone');
+    watchStream(session, session.micStream, 'Microphone');
+    session.micChain = createInputChain(session, session.micStream, 0.8);
   }
-  assertAudioTrack(session.micStream, 'microphone');
-  watchStream(session, session.micStream, 'Microphone');
-  session.micChain = createInputChain(session, session.micStream, 0.8);
 
   if (session.terminalError) {
     throw session.terminalError;
@@ -274,6 +282,7 @@ async function initializeSession(session, streamId) {
     success: true,
     recordingId: session.id,
     mimeType: session.mimeType,
+    includeMicrophone: session.includeMicrophone,
     state: session.state
   };
 }
@@ -727,13 +736,14 @@ async function safeUpdateRecording(recordingId, updates) {
   }
 }
 
-function createSession(recordingId) {
+function createSession(recordingId, includeMicrophone) {
   let resolveStop;
   const stopPromise = new Promise((resolve) => {
     resolveStop = resolve;
   });
   return {
     id: recordingId,
+    includeMicrophone,
     createdAt: Date.now(),
     state: RecordingStatus.STARTING,
     startPromise: null,

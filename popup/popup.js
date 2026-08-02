@@ -18,11 +18,15 @@ const timerDisplay = document.getElementById("timer");
 const errorMessage = document.getElementById("error-message");
 const tabLevel = document.getElementById("tab-level");
 const micLevel = document.getElementById("mic-level");
+const micMeterItem = document.getElementById("mic-meter-item");
+const includeMicrophoneToggle = document.getElementById("include-microphone");
 const retryBtn = document.getElementById("retry-btn");
 const discardBtn = document.getElementById("discard-btn");
 const recoveryActions = document.getElementById("recovery-actions");
+const MICROPHONE_PREFERENCE_KEY = "includeMicrophone";
 
 let currentState = { status: STATUS.IDLE, startTime: null };
+let includeMicrophonePreference = true;
 let backgroundPort = null;
 let timerInterval = null;
 let lastElapsedMs = 0;
@@ -32,6 +36,7 @@ document.addEventListener("DOMContentLoaded", initialize);
 recordBtn.addEventListener("click", handleRecordAction);
 retryBtn?.addEventListener("click", () => runRecoveryAction(MessageType.RETRY_DOWNLOAD));
 discardBtn?.addEventListener("click", () => runRecoveryAction(MessageType.DISCARD_RECORDING));
+includeMicrophoneToggle.addEventListener("change", handleMicrophonePreferenceChange);
 
 async function initialize() {
   configureAccessibility();
@@ -39,6 +44,7 @@ async function initialize() {
   renderState();
 
   try {
+    await loadMicrophonePreference();
     await refreshState();
   } catch (error) {
     showError(error.message || "Unable to read the recorder state");
@@ -116,6 +122,7 @@ async function handleRecordAction() {
 }
 
 async function startRecording() {
+  const includeMicrophone = includeMicrophoneToggle.checked;
   inFlight = true;
   hideError();
   renderState();
@@ -133,18 +140,21 @@ async function startRecording() {
       }
     }
     const { tabId } = validation;
-    await preflightMicrophonePermission();
+    if (includeMicrophone) {
+      await preflightMicrophonePermission();
+    }
 
     const response = await chrome.runtime.sendMessage({
       type: MessageType.START_RECORDING,
       tabId,
+      includeMicrophone,
     });
 
     assertSuccessfulResponse(response, "Failed to start recording");
     hideError();
     applyResponseState(response);
   } catch (error) {
-    if (isPermissionDenied(error)) {
+    if (includeMicrophone && isPermissionDenied(error)) {
       showError("Microphone permission denied. Grant access in the opened tab, then try again.");
       await openPermissionPage();
     } else {
@@ -155,6 +165,22 @@ async function startRecording() {
     await refreshStateSafely();
     renderState();
   }
+}
+
+async function loadMicrophonePreference() {
+  const stored = await chrome.storage.local.get(MICROPHONE_PREFERENCE_KEY);
+  includeMicrophonePreference = stored[MICROPHONE_PREFERENCE_KEY] !== false;
+  renderState();
+}
+
+function handleMicrophonePreferenceChange() {
+  includeMicrophonePreference = includeMicrophoneToggle.checked;
+  renderState();
+  chrome.storage.local.set({
+    [MICROPHONE_PREFERENCE_KEY]: includeMicrophonePreference,
+  }).catch((error) => {
+    showError(error.message || "Unable to save the microphone preference");
+  });
 }
 
 async function stopRecording() {
@@ -294,6 +320,9 @@ function renderState() {
     [STATUS.ERROR]: ["Recording needs attention", "Recording unavailable"],
   };
   const [statusLabel, buttonLabel] = labels[status] || labels[STATUS.ERROR];
+  const microphoneEnabled = status === STATUS.IDLE
+    ? includeMicrophonePreference
+    : currentState.includeMicrophone !== false;
 
   statusText.textContent = statusLabel;
   btnText.textContent = buttonLabel;
@@ -304,6 +333,9 @@ function renderState() {
   recordBtn.setAttribute("aria-label", buttonLabel);
   recordIcon.style.display = isRecording ? "none" : "flex";
   stopIcon.style.display = isRecording ? "flex" : "none";
+  includeMicrophoneToggle.checked = microphoneEnabled;
+  includeMicrophoneToggle.disabled = status !== STATUS.IDLE || inFlight;
+  micMeterItem.hidden = !microphoneEnabled;
 
   statusIndicator.classList.remove(
     "idle", "starting", "recording", "stopping", "finalizing", "downloading", "error",

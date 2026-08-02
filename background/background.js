@@ -74,7 +74,11 @@ async function updateActionIndicator(state) {
   const indicators = {
     [STATUS.IDLE]: { text: '', color: '#2ed573', title: 'Ready to record' },
     [STATUS.STARTING]: { text: '…', color: '#ffa502', title: 'Starting recording' },
-    [STATUS.RECORDING]: { text: 'REC', color: '#ff4757', title: 'Recording tab and microphone' },
+    [STATUS.RECORDING]: {
+      text: 'REC',
+      color: '#ff4757',
+      title: state.includeMicrophone ? 'Recording tab and microphone' : 'Recording tab audio'
+    },
     [STATUS.STOPPING]: { text: '…', color: '#ffa502', title: 'Stopping recording' },
     [STATUS.FINALIZING]: { text: '…', color: '#ffa502', title: 'Finalizing recording' },
     [STATUS.DOWNLOADING]: { text: '↓', color: '#1e90ff', title: 'Saving recording' },
@@ -170,7 +174,7 @@ async function setupOffscreenDocument() {
       // Do not use AUDIO_PLAYBACK here: Chrome may close documents with that
       // reason after 30 seconds without audible output, including silent tabs.
       reasons: ['USER_MEDIA', 'BLOBS'],
-      justification: 'Capture and mix tab/microphone audio, retain the recording blob, and keep captured tab audio audible.'
+      justification: 'Capture tab audio and optional microphone audio, retain the recording blob, and keep captured tab audio audible.'
     }).finally(() => {
       creatingOffscreen = null;
     });
@@ -287,7 +291,7 @@ async function reconcileAmbiguousStart(recordingId, originalError) {
   return finishConfirmedStartFailure(recordingId, message);
 }
 
-async function startRecording(tabId) {
+async function startRecording(tabId, includeMicrophone = true) {
   const state = await getState();
   if (state.status !== STATUS.IDLE) {
     return { success: false, error: `Cannot start while recorder is ${state.status}` };
@@ -297,11 +301,13 @@ async function startRecording(tabId) {
   }
 
   const recordingId = globalThis.crypto.randomUUID();
+  const shouldIncludeMicrophone = includeMicrophone !== false;
   await replaceState({
     ...DEFAULT_STATE,
     status: STATUS.STARTING,
     recordingTabId: tabId,
-    recordingId
+    recordingId,
+    includeMicrophone: shouldIncludeMicrophone
   });
 
   let streamId;
@@ -322,7 +328,8 @@ async function startRecording(tabId) {
     response = await sendToOffscreen({
       type: MessageType.START_RECORDING,
       streamId,
-      recordingId
+      recordingId,
+      includeMicrophone: shouldIncludeMicrophone
     });
   } catch (error) {
     return reconcileAmbiguousStart(recordingId, error);
@@ -698,6 +705,7 @@ async function recoverOrphanedRecording(state) {
         ...DEFAULT_STATE,
         status: STATUS.ERROR,
         recordingId: recording.id,
+        includeMicrophone: recording.includeMicrophone !== false,
         filename: recording.filename || null,
         error: 'An unfinished recording was found and can be downloaded or discarded',
         recoverable: true,
@@ -847,7 +855,7 @@ async function handleMessage(message, sender) {
     case MessageType.GET_STATE:
       return serializeCommand(reconcileRecorderState);
     case MessageType.START_RECORDING:
-      return serializeCommand(() => startRecording(message.tabId));
+      return serializeCommand(() => startRecording(message.tabId, message.includeMicrophone));
     case MessageType.STOP_RECORDING:
       return serializeCommand(stopRecording);
     case MessageType.RETRY_DOWNLOAD:

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added a persistent **Include microphone** control; tab-only recordings no
+  longer request or capture microphone audio.
+
 ## 1.1.0
 
 - Added a serialized recording lifecycle with explicit finalization and download
