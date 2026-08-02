@@ -8,6 +8,7 @@
   --accent: #ff4757;
   --accent-glow: rgba(255, 71, 87, 0.3);
   --success: #2ed573;
+  --warning: #ffa502;
   --border: rgba(255, 255, 255, 0.08);
   --radius: 12px;
   --transition: 0.2s ease;
@@ -94,6 +95,29 @@ body {
 
 .status-indicator.recording {
   color: var(--accent);
+}
+
+.status-indicator.starting,
+.status-indicator.stopping,
+.status-indicator.finalizing,
+.status-indicator.downloading {
+  color: var(--warning);
+}
+
+.status-indicator.starting .status-dot,
+.status-indicator.stopping .status-dot,
+.status-indicator.finalizing .status-dot,
+.status-indicator.downloading .status-dot {
+  background: var(--warning);
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+.status-indicator.error {
+  color: var(--accent);
+}
+
+.status-indicator.error .status-dot {
+  background: var(--accent);
 }
 
 @keyframes pulse {
@@ -185,6 +209,21 @@ body {
   transform: translateY(0);
 }
 
+.record-btn:disabled,
+.secondary-btn:disabled,
+.danger-btn:disabled {
+  cursor: wait;
+  opacity: 0.6;
+  transform: none;
+}
+
+.record-btn:focus-visible,
+.secondary-btn:focus-visible,
+.danger-btn:focus-visible {
+  outline: 3px solid rgba(255, 255, 255, 0.8);
+  outline-offset: 3px;
+}
+
 .record-btn.recording {
   background: linear-gradient(135deg, #ff6b81, var(--accent));
   animation: glow 2s ease-in-out infinite;
@@ -204,6 +243,45 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.recovery-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.recovery-actions[hidden] {
+  display: none;
+}
+
+.secondary-btn,
+.danger-btn {
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.secondary-btn {
+  background: var(--bg-tertiary);
+}
+
+.danger-btn {
+  background: rgba(255, 71, 87, 0.15);
+  border-color: rgba(255, 71, 87, 0.4);
+  color: #ff8b97;
+}
+
+.secondary-btn:hover,
+.danger-btn:hover {
+  transform: translateY(-1px);
 }
 
 /* ===== Error Message ===== */
@@ -227,4 +305,15 @@ body {
   font-size: 11px;
   color: var(--text-secondary);
   opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

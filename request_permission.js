@@ -1,27 +1,43 @@
-document.getElementById('request-btn').addEventListener('click', async () => {
-  const errorMsg = document.getElementById('error-msg');
-  const successMsg = document.getElementById('success-msg');
-  const btn = document.getElementById('request-btn');
-  const desc = document.getElementById('description');
+const requestBtn = document.getElementById("request-btn");
+const errorMessage = document.getElementById("error-msg");
+const successMessage = document.getElementById("success-msg");
+const description = document.getElementById("description");
+
+errorMessage.setAttribute("role", "alert");
+errorMessage.setAttribute("aria-live", "assertive");
+errorMessage.setAttribute("aria-atomic", "true");
+successMessage.setAttribute("role", "status");
+successMessage.setAttribute("aria-live", "polite");
+successMessage.setAttribute("aria-atomic", "true");
+
+requestBtn.addEventListener("click", requestMicrophonePermission);
+
+async function requestMicrophonePermission() {
+  let stream;
+  let granted = false;
+
+  requestBtn.disabled = true;
+  requestBtn.setAttribute("aria-busy", "true");
+  errorMessage.textContent = "";
+  errorMessage.style.display = "none";
+  successMessage.style.display = "none";
 
   try {
-    errorMsg.style.display = 'none';
-    
-    await navigator.mediaDevices.getUserMedia({ audio: true });
-    
-    // Permission granted
-    btn.style.display = 'none';
-    desc.style.display = 'none';
-    successMsg.style.display = 'block';
-    
-    // Optional: Close tab after a delay
-    setTimeout(() => {
-     // window.close(); // Often blocked by browser if not opened by script, but worth a try
-    }, 2000);
-    
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("Microphone capture is not available in this browser");
+    }
+
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    granted = true;
+    requestBtn.style.display = "none";
+    description.style.display = "none";
+    successMessage.style.display = "block";
   } catch (error) {
-    console.error(error);
-    errorMsg.textContent = `Error: ${error.message}. Please ensure you have not blocked this extension in browser settings.`;
-    errorMsg.style.display = 'block';
+    errorMessage.textContent = `${error.message || "Microphone permission was not granted"}. Check the extension permission in your browser settings.`;
+    errorMessage.style.display = "block";
+  } finally {
+    stream?.getTracks().forEach((track) => track.stop());
+    requestBtn.setAttribute("aria-busy", "false");
+    requestBtn.disabled = granted;
   }
-});
+}

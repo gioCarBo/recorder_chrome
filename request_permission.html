@@ -83,6 +83,17 @@
       transform: translateY(0);
     }
 
+    button:disabled {
+      cursor: wait;
+      opacity: 0.6;
+      transform: none;
+    }
+
+    button:focus-visible {
+      outline: 3px solid rgba(255, 255, 255, 0.8);
+      outline-offset: 3px;
+    }
+
     .success {
       color: var(--success);
       display: none;
@@ -113,6 +124,14 @@
       from { opacity: 0; transform: translateY(5px); }
       to { opacity: 1; transform: translateY(0); }
     }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -128,9 +147,9 @@
     <h1>Microphone Access Required</h1>
     <p id="description">To record your voice along with the tab audio, the extension needs access to your microphone. Please grant permission to continue.</p>
     
-    <button id="request-btn">Allow Microphone Access</button>
+    <button id="request-btn" type="button">Allow Microphone Access</button>
     
-    <div id="success-msg" class="success">
+    <div id="success-msg" class="success" role="status" aria-live="polite">
       <h2>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="20 6 9 17 4 12"></polyline>
@@ -140,7 +159,7 @@
       <p>You can now close this tab and start recording.</p>
     </div>
     
-    <div id="error-msg" class="error"></div>
+    <div id="error-msg" class="error" role="alert" aria-live="assertive"></div>
   </div>
   <script src="request_permission.js"></script>
 </body>

@@ -1,18 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Tab & Mic Audio Recorder",
-  "version": "1.0.3",
+  "version": "1.1.0",
+  "minimum_chrome_version": "116",
   "description": "Record audio from both microphone and browser tab simultaneously",
   "permissions": [
     "tabCapture",
     "offscreen",
     "downloads",
     "activeTab",
-    "scripting",
-    "storage"
+    "storage",
+    "unlimitedStorage"
   ],
-  "host_permissions": ["<all_urls>"],
   "action": {
+    "default_title": "Tab & Mic Audio Recorder",
     "default_popup": "popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -28,11 +29,5 @@
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
-  },
-  "web_accessible_resources": [
-    {
-      "resources": [],
-      "matches": ["<all_urls>"]
-    }
-  ]
+  }
 }
